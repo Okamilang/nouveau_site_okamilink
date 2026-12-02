@@ -87,6 +87,7 @@ button:active{transform:scale(.95)}
   <button id="here">+ Balise ici</button>
   <button id="wps">Balises</button>
   <button id="layer">Radar</button>
+  <button id="snd" class="on">Son</button>
 </div>
 <div class="attr" id="attr">© OpenStreetMap · © CARTO</div>
 <div class="toast" id="toast"></div>
@@ -112,10 +113,10 @@ const LAYERS={
 };
 const ORDER=['radar','sentiers','topo'];
 const HOME=[49.0221,2.098823];
-const S={lat:HOME[0],lon:HOME[1],acc:null,gps:false,head:0,headT:0,hasHead:false,
+const S={snd:true,lat:HOME[0],lon:HOME[1],acc:null,gps:false,head:0,headT:0,hasHead:false,
   z:16,cLat:HOME[0],cLon:HOME[1],follow:true,up:true,layer:'radar',wps:[],tgt:-1,trail:[]};
-try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['z','up','layer','wps','tgt','trail'])if(d[k]!==undefined)S[k]=d[k];if(!LAYERS[S.layer])S.layer='radar';}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({z:S.z,up:S.up,layer:S.layer,wps:S.wps,tgt:S.tgt,trail:S.trail.slice(-3000)}))}catch(e){}};
+try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['snd','z','up','layer','wps','tgt','trail'])if(d[k]!==undefined)S[k]=d[k];if(!LAYERS[S.layer])S.layer='radar';}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({snd:S.snd,z:S.z,up:S.up,layer:S.layer,wps:S.wps,tgt:S.tgt,trail:S.trail.slice(-3000)}))}catch(e){}};
 
 let dirty=true,V=null,toastT;
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2200)};
@@ -188,7 +189,19 @@ function hud(){
     $('instr').textContent=d<12?'Tu y es !':!S.hasHead?`Cap ${Math.round(b)}° (${card(b)})`:Math.abs(rel)<15?'Tout droit':Math.abs(rel)>160?'Demi-tour':`${rel>0?'À droite':'À gauche'} ${Math.round(Math.abs(rel))}°`}
 }
 
-function loop(){const d=((S.headT-S.head+540)%360)-180;if(Math.abs(d)>.05){S.head=(S.head+d*.18+360)%360;dirty=true}
+let AC=null,nextBeep=0;
+function initAudio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running')AC.resume()}catch(e){}}
+function beep(f,vol,dur,type){const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur+.03)}
+function sonar(now){const T=S.wps[S.tgt];if(!S.snd||!AC||!T||!S.gps||now<nextBeep)return;
+  const d=dist(S.lat,S.lon,T.lat,T.lon);if(d>10){nextBeep=now+500;return}
+  const k=Math.min(1,Math.max(0,(10-d)/9));
+  if(d<=1.5){beep(1400,.7,.09,'square');beep(1760,.5,.09,'square');nextBeep=now+170;return}
+  beep(500+900*k,.05+.6*k*k,.14-.06*k,k<.45?'sine':k<.8?'triangle':'square');
+  nextBeep=now+1300-1050*k}
+function loop(now){sonar(now||0);const d=((S.headT-S.head+540)%360)-180;if(Math.abs(d)>.05){S.head=(S.head+d*.18+360)%360;dirty=true}
   if(dirty){dirty=false;draw()}requestAnimationFrame(loop)}
 
 function onOri(e){let h=null;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)h=360-e.alpha;
@@ -204,6 +217,7 @@ function onPos(p){const c=p.coords;S.lat=c.latitude;S.lon=c.longitude;S.acc=c.ac
 function onErr(e){toast(e.code===1?'Localisation refusée : Réglages › Confidentialité › Service de localisation › Safari':'GPS : signal faible, on réessaie…')}
 
 async function start(){
+  initAudio();
   try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function'){
     const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')toast('Boussole refusée : la carte restera Nord en haut')}}catch(e){toast('Boussole indisponible')}
   addEventListener('deviceorientationabsolute',onOri,true);addEventListener('deviceorientation',onOri,true);
@@ -238,6 +252,8 @@ function renderList(){const L=$('list');L.textContent='';
     r.append(inp,sm,go,del);L.append(r)})}
 
 $('go').onclick=start;
+$('snd').onclick=()=>{S.snd=!S.snd;if(S.snd){initAudio();toast('Son activé (sonar à 10 m)')}else toast('Son coupé');$('snd').classList.toggle('on',S.snd);save()};
+$('snd').classList.toggle('on',S.snd);
 $('zin').onclick=()=>setZ(Math.round(S.z)+1);
 $('zout').onclick=()=>setZ(Math.round(S.z)-1);
 $('ctr').onclick=()=>{S.follow=true;S.cLat=S.lat;S.cLon=S.lon;$('ctr').classList.add('on');dirty=true};
