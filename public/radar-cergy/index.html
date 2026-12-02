@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Radar Cergy">
+<meta name="theme-color" content="#0b0f14">
+<meta name="robots" content="noindex">
+<title>Radar Bois de Cergy</title>
+<link rel="apple-touch-icon" href="/radar-cergy/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0f14;--ink:#f2f2f2;--gta:#9ad16b;--wp:#c24bd6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:600 16px 'Barlow Condensed',system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 60%,transparent 55%,rgba(0,0,0,.6) 100%)}
+.top{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.big{font-family:Anton,Impact,sans-serif;font-size:34px;line-height:1;text-shadow:0 2px 0 #000,0 0 8px #000}
+.sub{font-size:15px;opacity:.9;text-shadow:0 1px 2px #000,0 0 4px #000}
+.tgt{text-align:right;display:none}
+.tgt.on{display:block}
+.tgt .big{color:#eab3f3}
+.tgt svg{width:42px;height:42px;vertical-align:middle;transition:transform .15s linear;filter:drop-shadow(0 2px 0 #000)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;background:linear-gradient(transparent,rgba(0,0,0,.8) 45%)}
+button{font:700 16px 'Barlow Condensed',system-ui,sans-serif;color:#fff;background:rgba(15,20,26,.88);border:2px solid rgba(255,255,255,.25);border-radius:10px;min-height:46px;min-width:46px;padding:0 12px;cursor:pointer}
+button.on{border-color:var(--gta);color:var(--gta)}
+button:active{transform:scale(.95)}
+.side{position:fixed;right:10px;top:42%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px}
+.side button{font-size:24px;width:50px;padding:0}
+.start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,8,12,.9);z-index:5;text-align:center;padding:24px}
+.start h1{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:46px;line-height:1;margin:0 0 10px;color:var(--gta);text-shadow:0 3px 0 #000}
+.start p{max-width:340px;margin:0 auto 18px;opacity:.85;font-weight:500;font-size:17px}
+.start button{font-size:22px;padding:0 30px;min-height:58px;border-color:var(--gta)}
+.warn{color:#ffb35c}
+.sheet{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 72px);max-height:52vh;overflow:auto;background:rgba(12,16,22,.97);border:2px solid rgba(255,255,255,.2);border-radius:14px;padding:12px;z-index:4;display:none;touch-action:pan-y}
+.sheet.open{display:block}
+.sheet h2{font-family:Anton,Impact,sans-serif;font-weight:400;margin:0 0 6px;font-size:24px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.row input{flex:1;min-width:0;font:600 16px 'Barlow Condensed',system-ui;background:#1b222b;color:#fff;border:1px solid #333;border-radius:8px;padding:8px}
+.row small{opacity:.75;white-space:nowrap}
+.row.cur input{border-color:var(--wp)}
+.empty{opacity:.7;padding:6px 0}
+.toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);background:rgba(0,0,0,.88);padding:10px 16px;border-radius:10px;font-size:19px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6;text-align:center;max-width:85vw}
+.toast.on{opacity:1}
+.attr{position:fixed;left:6px;bottom:calc(env(safe-area-inset-bottom) + 64px);font:500 10px system-ui;opacity:.55;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="vig"></div>
+
+<div class="top">
+  <div>
+    <div class="big" id="cap">--°</div>
+    <div class="sub" id="gps">GPS en attente</div>
+  </div>
+  <div class="tgt" id="tgt">
+    <div><svg id="arr" viewBox="0 0 40 40"><path d="M20 3 L33 34 L20 27 L7 34 Z" fill="#c24bd6" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg> <span class="big" id="dist">--</span></div>
+    <div class="sub" id="tname"></div>
+    <div class="sub" id="instr"></div>
+  </div>
+</div>
+
+<div class="side">
+  <button id="zin" aria-label="Zoomer">+</button>
+  <button id="zout" aria-label="Dézoomer">−</button>
+  <button id="ctr" aria-label="Recentrer">◎</button>
+</div>
+
+<div class="sheet" id="sheet">
+  <h2>Balises</h2>
+  <div id="list"></div>
+  <div class="row" style="border:0;flex-wrap:wrap">
+    <button id="stopg">Arrêter le guidage</button>
+    <button id="clrt">Effacer le tracé</button>
+    <button id="close">Fermer</button>
+  </div>
+</div>
+
+<div class="bar">
+  <button id="mode" class="on">Cap ↑</button>
+  <button id="here">+ Balise ici</button>
+  <button id="wps">Balises</button>
+  <button id="layer">Radar</button>
+</div>
+<div class="attr" id="attr">© OpenStreetMap · © CARTO</div>
+<div class="toast" id="toast"></div>
+
+<div class="start" id="start">
+  <div>
+    <h1>RADAR<br>BOIS DE CERGY</h1>
+    <p>Carte qui tourne avec ton téléphone, ta position en direct, et des balises pour retrouver ton chemin.<br><br>Appui long sur la carte = poser une balise.</p>
+    <p class="warn" id="sec" hidden>Cette page doit être ouverte en https (pas en fichier local), sinon le GPS et la boussole sont bloqués.</p>
+    <button id="go">DÉMARRER</button>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const C=$('c'),X=C.getContext('2d');
+const TS=256,KEY='radarCergy.v1';
+const LAYERS={
+  radar:{n:'Radar',max:20,a:'© OpenStreetMap · © CARTO',u:(z,x,y)=>`https://${'abcd'[(x+y)&3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`},
+  sentiers:{n:'Sentiers',max:19,tint:.38,a:'© OpenStreetMap',u:(z,x,y)=>`https://tile.openstreetmap.org/${z}/${x}/${y}.png`},
+  topo:{n:'Topo',max:17,tint:.3,a:'© OpenStreetMap · © OpenTopoMap',u:(z,x,y)=>`https://${'abc'[(x+y)%3]}.tile.opentopomap.org/${z}/${x}/${y}.png`}
+};
+const ORDER=['radar','sentiers','topo'];
+const HOME=[49.0221,2.098823];
+const S={lat:HOME[0],lon:HOME[1],acc:null,gps:false,head:0,headT:0,hasHead:false,
+  z:16,cLat:HOME[0],cLon:HOME[1],follow:true,up:true,layer:'radar',wps:[],tgt:-1,trail:[]};
+try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['z','up','layer','wps','tgt','trail'])if(d[k]!==undefined)S[k]=d[k];if(!LAYERS[S.layer])S.layer='radar';}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({z:S.z,up:S.up,layer:S.layer,wps:S.wps,tgt:S.tgt,trail:S.trail.slice(-3000)}))}catch(e){}};
+
+let dirty=true,V=null,toastT;
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2200)};
+const R2D=180/Math.PI,D2R=Math.PI/180;
+
+function proj(lat,lon,z){const n=TS*2**z,s=Math.sin(lat*D2R);return[(lon+180)/360*n,(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]}
+function unproj(x,y,z){const n=TS*2**z,m=Math.PI*(1-2*y/n);return[Math.atan(Math.sinh(m))*R2D,x/n*360-180]}
+function dist(a,b,c,d){const R=6371000,p=(c-a)*D2R,q=(d-b)*D2R,h=Math.sin(p/2)**2+Math.cos(a*D2R)*Math.cos(c*D2R)*Math.sin(q/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function bearing(a,b,c,d){const y=Math.sin((d-b)*D2R)*Math.cos(c*D2R),x=Math.cos(a*D2R)*Math.sin(c*D2R)-Math.sin(a*D2R)*Math.cos(c*D2R)*Math.cos((d-b)*D2R);return(Math.atan2(y,x)*R2D+360)%360}
+const fmtD=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?2:1).replace('.',',')+' km';
+const card=h=>['N','NE','E','SE','S','SO','O','NO'][Math.round(h/45)%8];
+
+const cache=new Map();
+function tile(z,x,y,load){const k=S.layer+'/'+z+'/'+x+'/'+y;let t=cache.get(k);
+  if(!t&&load){t=new Image();t.onload=()=>{dirty=true};t.src=LAYERS[S.layer].u(z,x,y);cache.set(k,t);
+    if(cache.size>500)cache.delete(cache.keys().next().value)}
+  return t&&t.complete&&t.naturalWidth?t:null}
+
+function edge(cx,cy,dx,dy,W,H){const T=86,B=H-110,Lm=24,Rm=W-70;let t=Infinity;
+  if(dx>0)t=Math.min(t,(Rm-cx)/dx);if(dx<0)t=Math.min(t,(Lm-cx)/dx);
+  if(dy>0)t=Math.min(t,(B-cy)/dy);if(dy<0)t=Math.min(t,(T-cy)/dy);return[cx+dx*t,cy+dy*t]}
+
+function blip(x,y,r,fill,label){X.beginPath();X.arc(x,y,r,0,7);X.fillStyle=fill;X.fill();X.lineWidth=2.5;X.strokeStyle='#fff';X.stroke();
+  if(label){X.fillStyle='#fff';X.font=`700 ${r*1.2}px 'Barlow Condensed',sans-serif`;X.textAlign='center';X.textBaseline='middle';X.fillText(label,x,y+1)}}
+
+function draw(){
+  const dpr=window.devicePixelRatio||1,W=innerWidth,H=innerHeight;
+  if(C.width!==Math.round(W*dpr)||C.height!==Math.round(H*dpr)){C.width=Math.round(W*dpr);C.height=Math.round(H*dpr)}
+  X.setTransform(dpr,0,0,dpr,0,0);X.fillStyle='#0d1218';X.fillRect(0,0,W,H);
+  const L=LAYERS[S.layer],zi=Math.max(2,Math.min(L.max,Math.round(S.z))),sc=2**(S.z-zi);
+  const cx=W/2,cy=S.up?H*0.6:H/2,rot=S.up?-S.head*D2R:0;
+  const [px,py]=proj(S.cLat,S.cLon,zi);
+  V={cx,cy,rot,sc,zi,px,py};
+  X.save();X.translate(cx,cy);X.rotate(rot);X.scale(sc,sc);
+  const R=Math.hypot(W,H)/sc,n=2**zi;
+  for(let ty=Math.floor((py-R)/TS);ty<=Math.floor((py+R)/TS);ty++){if(ty<0||ty>=n)continue;
+    for(let tx=Math.floor((px-R)/TS);tx<=Math.floor((px+R)/TS);tx++){const xx=((tx%n)+n)%n,dx=tx*TS-px,dy=ty*TS-py;
+      const t=tile(zi,xx,ty,true);
+      if(t)X.drawImage(t,dx,dy,TS+.6,TS+.6);
+      else{const p=tile(zi-1,xx>>1,ty>>1,false);if(p){const h=p.naturalWidth/2;X.drawImage(p,(xx&1)*h,(ty&1)*h,h,h,dx,dy,TS+.6,TS+.6)}}}}
+  if(L.tint){X.fillStyle=`rgba(8,16,30,${L.tint})`;X.fillRect(-R,-R,2*R,2*R)}
+  const P=(a,b)=>{const q=proj(a,b,zi);return[q[0]-px,q[1]-py]};
+  if(S.trail.length>1){X.beginPath();S.trail.forEach((p,i)=>{const q=P(p[0],p[1]);i?X.lineTo(q[0],q[1]):X.moveTo(q[0],q[1])});
+    X.strokeStyle='rgba(154,209,107,.75)';X.lineWidth=3/sc;X.lineJoin='round';X.setLineDash([6/sc,5/sc]);X.stroke();X.setLineDash([])}
+  const T=S.wps[S.tgt];
+  if(T){const a=P(S.lat,S.lon),b=P(T.lat,T.lon);X.beginPath();X.moveTo(a[0],a[1]);X.lineTo(b[0],b[1]);
+    X.strokeStyle='rgba(0,0,0,.6)';X.lineWidth=9/sc;X.lineCap='round';X.stroke();X.strokeStyle='#c24bd6';X.lineWidth=5.5/sc;X.stroke()}
+  X.restore();
+  const scr=(a,b)=>{const q=proj(a,b,zi),dx=(q[0]-px)*sc,dy=(q[1]-py)*sc,c=Math.cos(rot),s=Math.sin(rot);return[cx+dx*c-dy*s,cy+dx*s+dy*c]};
+  const inView=(x,y)=>x>24&&x<W-70&&y>86&&y<H-110;
+  S.wps.forEach((w,i)=>{let [x,y]=scr(w.lat,w.lon);const cur=i===S.tgt;
+    if(!inView(x,y)){if(!cur)return;[x,y]=edge(cx,cy,x-cx,y-cy,W,H)}
+    blip(x,y,cur?13:10,cur?'#c24bd6':'#d9a400',String(i+1))});
+  const [ux,uy]=scr(S.lat,S.lon);
+  if(S.acc){const mpp=156543.03*Math.cos(S.lat*D2R)/2**S.z,r=S.acc/mpp;if(r>12){X.beginPath();X.arc(ux,uy,r,0,7);X.fillStyle='rgba(90,170,255,.12)';X.fill();X.strokeStyle='rgba(90,170,255,.4)';X.lineWidth=1;X.stroke()}}
+  X.save();X.translate(ux,uy);X.rotate(S.head*D2R+rot);
+  X.beginPath();X.moveTo(0,-16);X.lineTo(11,13);X.lineTo(0,7);X.lineTo(-11,13);X.closePath();
+  X.fillStyle=S.gps?'#fff':'#999';X.shadowColor='rgba(0,0,0,.8)';X.shadowBlur=6;X.fill();X.shadowBlur=0;X.lineWidth=2;X.strokeStyle='#111';X.stroke();X.restore();
+  if(S.up){const s=Math.sin(rot),c=Math.cos(rot),[nx,ny]=edge(cx,cy,s,-c,W,H);blip(nx,ny,13,'#1a1f26','N')}
+  hud();
+}
+
+function hud(){
+  $('cap').textContent=S.hasHead?`${card(S.head)} ${Math.round(S.head)}°`:'--°';
+  $('gps').textContent=S.gps?`GPS ±${Math.round(S.acc)} m`:'GPS en attente';
+  const T=S.wps[S.tgt];$('tgt').classList.toggle('on',!!T);
+  if(T){const d=dist(S.lat,S.lon,T.lat,T.lon),b=bearing(S.lat,S.lon,T.lat,T.lon);let rel=((b-S.head+540)%360)-180;
+    $('dist').textContent=fmtD(d);$('tname').textContent=T.n;
+    $('arr').style.transform=`rotate(${rel}deg)`;
+    $('instr').textContent=d<12?'Tu y es !':!S.hasHead?`Cap ${Math.round(b)}° (${card(b)})`:Math.abs(rel)<15?'Tout droit':Math.abs(rel)>160?'Demi-tour':`${rel>0?'À droite':'À gauche'} ${Math.round(Math.abs(rel))}°`}
+}
+
+function loop(){const d=((S.headT-S.head+540)%360)-180;if(Math.abs(d)>.05){S.head=(S.head+d*.18+360)%360;dirty=true}
+  if(dirty){dirty=false;draw()}requestAnimationFrame(loop)}
+
+function onOri(e){let h=null;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)h=360-e.alpha;
+  if(h==null)return;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;S.headT=(h+so+360)%360;S.hasHead=true}
+
+let first=true,lastSave=0;
+function onPos(p){const c=p.coords;S.lat=c.latitude;S.lon=c.longitude;S.acc=c.accuracy;S.gps=true;
+  if(typeof c.heading==='number'&&!isNaN(c.heading)&&!S.hasHead&&c.speed>1)S.headT=c.heading;
+  if(S.follow){S.cLat=S.lat;S.cLon=S.lon}
+  const l=S.trail[S.trail.length-1];if(c.accuracy<40&&(!l||dist(l[0],l[1],S.lat,S.lon)>6))S.trail.push([+S.lat.toFixed(6),+S.lon.toFixed(6)]);
+  if(first){first=false;toast('Position trouvée')}
+  if(Date.now()-lastSave>15000){lastSave=Date.now();save()}dirty=true}
+function onErr(e){toast(e.code===1?'Localisation refusée : Réglages › Confidentialité › Service de localisation › Safari':'GPS : signal faible, on réessaie…')}
+
+async function start(){
+  try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function'){
+    const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')toast('Boussole refusée : la carte restera Nord en haut')}}catch(e){toast('Boussole indisponible')}
+  addEventListener('deviceorientationabsolute',onOri,true);addEventListener('deviceorientation',onOri,true);
+  if('geolocation' in navigator)navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});else toast('GPS indisponible');
+  $('start').remove();dirty=true}
+
+function fromScreen(sx,sy){const{cx,cy,rot,sc,zi,px,py}=V,dx=sx-cx,dy=sy-cy,c=Math.cos(rot),s=Math.sin(rot);return unproj(px+(dx*c+dy*s)/sc,py+(-dx*s+dy*c)/sc,zi)}
+function addWp(lat,lon,label){S.wps.push({n:label+' '+(S.wps.length+1),lat,lon});S.tgt=S.wps.length-1;save();renderList();dirty=true;try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}}
+const setZ=z=>{S.z=Math.max(12,Math.min(LAYERS[S.layer].max+1.5,z));dirty=true};
+
+const pts=new Map();let lp=null,lp0=null,pin=null,z0=16;
+C.addEventListener('pointerdown',e=>{C.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===1){lp0={x:e.clientX,y:e.clientY};lp=setTimeout(()=>{const[a,b]=fromScreen(lp0.x,lp0.y);addWp(a,b,'Balise');toast('Balise posée');lp=null},600)}
+  else{clearTimeout(lp);lp=null;const[a,b]=[...pts.values()];pin=Math.hypot(a.x-b.x,a.y-b.y);z0=S.z}});
+C.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p||!V)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(pts.size===1){if(lp&&Math.hypot(e.clientX-lp0.x,e.clientY-lp0.y)>10){clearTimeout(lp);lp=null}
+    if(!lp){const c=Math.cos(V.rot),s=Math.sin(V.rot);V.px-=(dx*c+dy*s)/V.sc;V.py-=(-dx*s+dy*c)/V.sc;[S.cLat,S.cLon]=unproj(V.px,V.py,V.zi);S.follow=false;$('ctr').classList.remove('on');dirty=true}}
+  else if(pts.size===2&&pin){const[a,b]=[...pts.values()];setZ(z0+Math.log2(Math.hypot(a.x-b.x,a.y-b.y)/pin))}});
+const up=e=>{pts.delete(e.pointerId);clearTimeout(lp);lp=null;if(pts.size<2)pin=null};
+C.addEventListener('pointerup',up);C.addEventListener('pointercancel',up);
+C.addEventListener('wheel',e=>{e.preventDefault();setZ(S.z-e.deltaY/300)},{passive:false});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+function renderList(){const L=$('list');L.textContent='';
+  if(!S.wps.length){const d=document.createElement('div');d.className='empty';d.textContent='Aucune balise. Appui long sur la carte ou « + Balise ici ».';L.append(d);return}
+  S.wps.forEach((w,i)=>{const r=document.createElement('div');r.className='row'+(i===S.tgt?' cur':'');
+    const inp=document.createElement('input');inp.value=w.n;inp.addEventListener('change',()=>{w.n=inp.value.trim()||w.n;save();dirty=true});
+    const sm=document.createElement('small');sm.textContent=S.gps?fmtD(dist(S.lat,S.lon,w.lat,w.lon)):'';
+    const go=document.createElement('button');go.textContent='Aller';go.onclick=()=>{S.tgt=i;save();renderList();dirty=true;$('sheet').classList.remove('open')};
+    const del=document.createElement('button');del.textContent='✕';del.setAttribute('aria-label','Supprimer');
+    del.onclick=()=>{S.wps.splice(i,1);if(S.tgt===i)S.tgt=-1;else if(S.tgt>i)S.tgt--;save();renderList();dirty=true};
+    r.append(inp,sm,go,del);L.append(r)})}
+
+$('go').onclick=start;
+$('zin').onclick=()=>setZ(Math.round(S.z)+1);
+$('zout').onclick=()=>setZ(Math.round(S.z)-1);
+$('ctr').onclick=()=>{S.follow=true;S.cLat=S.lat;S.cLon=S.lon;$('ctr').classList.add('on');dirty=true};
+$('mode').onclick=()=>{S.up=!S.up;$('mode').textContent=S.up?'Cap ↑':'Nord ↑';$('mode').classList.toggle('on',S.up);save();dirty=true};
+$('here').onclick=()=>{if(!S.gps){toast('Attends le signal GPS');return}addWp(S.lat,S.lon,'Point');toast('Position enregistrée')};
+$('wps').onclick=()=>{renderList();$('sheet').classList.toggle('open')};
+$('close').onclick=()=>$('sheet').classList.remove('open');
+$('stopg').onclick=()=>{S.tgt=-1;save();renderList();dirty=true};
+$('clrt').onclick=()=>{S.trail=[];save();dirty=true;toast('Tracé effacé')};
+$('layer').onclick=()=>{S.layer=ORDER[(ORDER.indexOf(S.layer)+1)%ORDER.length];setLayerUI();setZ(S.z);save()};
+function setLayerUI(){$('layer').textContent=LAYERS[S.layer].n;$('attr').textContent=LAYERS[S.layer].a}
+setLayerUI();$('mode').textContent=S.up?'Cap ↑':'Nord ↑';$('mode').classList.toggle('on',S.up);$('ctr').classList.add('on');
+if(!window.isSecureContext)$('sec').hidden=false;
+addEventListener('resize',()=>dirty=true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
