@@ -89,7 +89,7 @@ button:active{transform:scale(.95)}
   <button id="layer">Radar</button>
   <button id="snd" class="on">Son</button>
 </div>
-<div class="attr" id="attr">© OpenStreetMap · © CARTO</div>
+<div class="attr" id="attr">© Esri · © OpenStreetMap</div>
 <div class="toast" id="toast"></div>
 
 <div class="start" id="start">
@@ -107,11 +107,12 @@ const $=id=>document.getElementById(id);
 const C=$('c'),X=C.getContext('2d');
 const TS=256,KEY='radarCergy.v1';
 const LAYERS={
-  radar:{n:'Radar',max:20,a:'© OpenStreetMap · © CARTO',u:(z,x,y)=>`https://${'abcd'[(x+y)&3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`},
+  radar:{n:'Radar',max:16,a:'© Esri, HERE, Garmin, © OpenStreetMap',u:(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`},
+  sat:{n:'Satellite',max:19,tint:.12,a:'© Esri, Maxar, Earthstar Geographics',u:(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`},
   sentiers:{n:'Sentiers',max:19,tint:.38,a:'© OpenStreetMap',u:(z,x,y)=>`https://tile.openstreetmap.org/${z}/${x}/${y}.png`},
   topo:{n:'Topo',max:17,tint:.3,a:'© OpenStreetMap · © OpenTopoMap',u:(z,x,y)=>`https://${'abc'[(x+y)%3]}.tile.opentopomap.org/${z}/${x}/${y}.png`}
 };
-const ORDER=['radar','sentiers','topo'];
+const ORDER=['radar','sentiers','sat','topo'];
 const HOME=[49.0221,2.098823];
 const S={snd:true,lat:HOME[0],lon:HOME[1],acc:null,gps:false,head:0,headT:0,hasHead:false,
   z:16,cLat:HOME[0],cLon:HOME[1],follow:true,up:true,layer:'radar',wps:[],tgt:-1,trail:[]};
