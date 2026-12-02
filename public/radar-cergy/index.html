@@ -45,6 +45,8 @@ button:active{transform:scale(.95)}
 .row small{opacity:.75;white-space:nowrap}
 .row.cur input{border-color:var(--wp)}
 .empty{opacity:.7;padding:6px 0}
+.hint{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 96px);transform:translateX(-50%);background:#c24bd6;color:#fff;padding:8px 14px;border-radius:10px;font-size:17px;display:none;z-index:3;pointer-events:none;white-space:nowrap}
+.hint.on{display:block}
 .toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);background:rgba(0,0,0,.88);padding:10px 16px;border-radius:10px;font-size:19px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6;text-align:center;max-width:85vw}
 .toast.on{opacity:1}
 .attr{position:fixed;left:6px;bottom:calc(env(safe-area-inset-bottom) + 64px);font:500 10px system-ui;opacity:.55;pointer-events:none}
@@ -85,17 +87,19 @@ button:active{transform:scale(.95)}
 <div class="bar">
   <button id="mode" class="on">Cap ↑</button>
   <button id="here">+ Balise ici</button>
+  <button id="place">Placer sur la carte</button>
   <button id="wps">Balises</button>
   <button id="layer">Radar</button>
   <button id="snd" class="on">Son</button>
 </div>
 <div class="attr" id="attr">© Esri · © OpenStreetMap</div>
 <div class="toast" id="toast"></div>
+<div class="hint" id="hint">Touche la carte pour poser la balise</div>
 
 <div class="start" id="start">
   <div>
     <h1>RADAR<br>BOIS DE CERGY</h1>
-    <p>Carte qui tourne avec ton téléphone, ta position en direct, et des balises pour retrouver ton chemin.<br><br>Appui long sur la carte = poser une balise.</p>
+    <p>Carte qui tourne avec ton téléphone, ta position en direct, et des balises pour retrouver ton chemin.<br><br>« Placer sur la carte » puis touche un endroit pour poser une balise. Fais glisser une balise pour la déplacer, touche-la pour y aller.</p>
     <p class="warn" id="sec" hidden>Cette page doit être ouverte en https (pas en fichier local), sinon le GPS et la boussole sont bloqués.</p>
     <button id="go">DÉMARRER</button>
   </div>
@@ -168,8 +172,8 @@ function draw(){
   X.restore();
   const scr=(a,b)=>{const q=proj(a,b,zi),dx=(q[0]-px)*sc,dy=(q[1]-py)*sc,c=Math.cos(rot),s=Math.sin(rot);return[cx+dx*c-dy*s,cy+dx*s+dy*c]};
   const inView=(x,y)=>x>24&&x<W-70&&y>86&&y<H-110;
-  S.wps.forEach((w,i)=>{let [x,y]=scr(w.lat,w.lon);const cur=i===S.tgt;
-    if(!inView(x,y)){if(!cur)return;[x,y]=edge(cx,cy,x-cx,y-cy,W,H)}
+  V.blips=[];S.wps.forEach((w,i)=>{let [x,y]=scr(w.lat,w.lon);const cur=i===S.tgt;
+    if(!inView(x,y)){if(!cur)return;[x,y]=edge(cx,cy,x-cx,y-cy,W,H)}else V.blips.push({i,x,y});
     blip(x,y,cur?13:10,cur?'#c24bd6':'#d9a400',String(i+1))});
   const [ux,uy]=scr(S.lat,S.lon);
   if(S.acc){const mpp=156543.03*Math.cos(S.lat*D2R)/2**S.z,r=S.acc/mpp;if(r>12){X.beginPath();X.arc(ux,uy,r,0,7);X.fillStyle='rgba(90,170,255,.12)';X.fill();X.strokeStyle='rgba(90,170,255,.4)';X.lineWidth=1;X.stroke()}}
@@ -229,21 +233,30 @@ function fromScreen(sx,sy){const{cx,cy,rot,sc,zi,px,py}=V,dx=sx-cx,dy=sy-cy,c=Ma
 function addWp(lat,lon,label){S.wps.push({n:label+' '+(S.wps.length+1),lat,lon});S.tgt=S.wps.length-1;save();renderList();dirty=true;try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}}
 const setZ=z=>{S.z=Math.max(12,Math.min(LAYERS[S.layer].max+1.5,z));dirty=true};
 
-const pts=new Map();let lp=null,lp0=null,pin=null,z0=16;
+const pts=new Map();let lp=null,lp0=null,pin=null,z0=16,drag=-1,moved=false,placing=false;
+const setPlacing=v=>{placing=v;$('place').classList.toggle('on',v);$('hint').classList.toggle('on',v)};
+function hitBlip(x,y){let best=-1,bd=30;for(const b of (V&&V.blips)||[]){const d=Math.hypot(b.x-x,b.y-y);if(d<bd){bd=d;best=b.i}}return best}
+C.addEventListener('contextmenu',e=>e.preventDefault());
 C.addEventListener('pointerdown',e=>{C.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pts.size===1){lp0={x:e.clientX,y:e.clientY};lp=setTimeout(()=>{const[a,b]=fromScreen(lp0.x,lp0.y);addWp(a,b,'Balise');toast('Balise posée');lp=null},600)}
-  else{clearTimeout(lp);lp=null;const[a,b]=[...pts.values()];pin=Math.hypot(a.x-b.x,a.y-b.y);z0=S.z}});
+  if(pts.size===1){lp0={x:e.clientX,y:e.clientY};moved=false;drag=hitBlip(e.clientX,e.clientY);
+    if(drag<0&&!placing)lp=setTimeout(()=>{const[a,b]=fromScreen(lp0.x,lp0.y);addWp(a,b,'Balise');toast('Balise posée');lp=null;moved=true},600)}
+  else{clearTimeout(lp);lp=null;drag=-1;const[a,b]=[...pts.values()];pin=Math.hypot(a.x-b.x,a.y-b.y);z0=S.z}});
 C.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p||!V)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-  if(pts.size===1){if(lp&&Math.hypot(e.clientX-lp0.x,e.clientY-lp0.y)>10){clearTimeout(lp);lp=null}
-    if(!lp){const c=Math.cos(V.rot),s=Math.sin(V.rot);V.px-=(dx*c+dy*s)/V.sc;V.py-=(-dx*s+dy*c)/V.sc;[S.cLat,S.cLon]=unproj(V.px,V.py,V.zi);S.follow=false;$('ctr').classList.remove('on');dirty=true}}
+  if(pts.size===1){if(Math.hypot(e.clientX-lp0.x,e.clientY-lp0.y)>10){moved=true;if(lp){clearTimeout(lp);lp=null}}
+    if(!moved)return;
+    if(drag>=0){const w=S.wps[drag];if(w){[w.lat,w.lon]=fromScreen(e.clientX,e.clientY);dirty=true}return}
+    const c=Math.cos(V.rot),s=Math.sin(V.rot);V.px-=(dx*c+dy*s)/V.sc;V.py-=(-dx*s+dy*c)/V.sc;[S.cLat,S.cLon]=unproj(V.px,V.py,V.zi);S.follow=false;$('ctr').classList.remove('on');dirty=true}
   else if(pts.size===2&&pin){const[a,b]=[...pts.values()];setZ(z0+Math.log2(Math.hypot(a.x-b.x,a.y-b.y)/pin))}});
-const up=e=>{pts.delete(e.pointerId);clearTimeout(lp);lp=null;if(pts.size<2)pin=null};
+const up=e=>{const single=pts.size===1&&pts.has(e.pointerId);pts.delete(e.pointerId);clearTimeout(lp);lp=null;if(pts.size<2)pin=null;
+  if(!single||e.type==='pointercancel'){drag=-1;return}
+  if(drag>=0){if(moved){save();renderList();toast('Balise déplacée')}else{S.tgt=drag;save();renderList();dirty=true;toast(S.wps[drag].n+' : guidage')}drag=-1;return}
+  if(placing&&!moved){const[a,b]=fromScreen(e.clientX,e.clientY);addWp(a,b,'Balise');setPlacing(false);toast('Balise posée')}};
 C.addEventListener('pointerup',up);C.addEventListener('pointercancel',up);
 C.addEventListener('wheel',e=>{e.preventDefault();setZ(S.z-e.deltaY/300)},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
 function renderList(){const L=$('list');L.textContent='';
-  if(!S.wps.length){const d=document.createElement('div');d.className='empty';d.textContent='Aucune balise. Appui long sur la carte ou « + Balise ici ».';L.append(d);return}
+  if(!S.wps.length){const d=document.createElement('div');d.className='empty';d.textContent='Aucune balise. « Placer sur la carte », appui long, ou « + Balise ici ».';L.append(d);return}
   S.wps.forEach((w,i)=>{const r=document.createElement('div');r.className='row'+(i===S.tgt?' cur':'');
     const inp=document.createElement('input');inp.value=w.n;inp.addEventListener('change',()=>{w.n=inp.value.trim()||w.n;save();dirty=true});
     const sm=document.createElement('small');sm.textContent=S.gps?fmtD(dist(S.lat,S.lon,w.lat,w.lon)):'';
@@ -253,6 +266,7 @@ function renderList(){const L=$('list');L.textContent='';
     r.append(inp,sm,go,del);L.append(r)})}
 
 $('go').onclick=start;
+$('place').onclick=()=>{initAudio();setPlacing(!placing)};
 $('snd').onclick=()=>{S.snd=!S.snd;if(S.snd){initAudio();toast('Son activé (sonar à 10 m)')}else toast('Son coupé');$('snd').classList.toggle('on',S.snd);save()};
 $('snd').classList.toggle('on',S.snd);
 $('zin').onclick=()=>setZ(Math.round(S.z)+1);
